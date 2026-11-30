@@ -1,5 +1,9 @@
 
-import Editor from "@monaco-editor/react";
+import Editor, { loader } from "@monaco-editor/react";
+import * as monaco from "monaco-editor";
+
+// Use the locally installed Monaco instance.
+loader.config({ monaco });
 
 export default function CodeEditor({
   code,
@@ -9,14 +13,23 @@ export default function CodeEditor({
   theme = "vs-dark",
   collaborative = false,
 }) {
+  function handleEditorMount(editor) {
+    console.log("Monaco editor mounted:", editor.getModel());
+
+    if (onMount) {
+      onMount(editor);
+    }
+  }
+
   return (
     <Editor
       height="100%"
-      language="python"
+      defaultLanguage="python"
+      defaultValue={collaborative ? "" : code}
       theme={theme}
       value={collaborative ? undefined : code}
       onChange={collaborative ? undefined : onChange}
-      onMount={onMount}
+      onMount={handleEditorMount}
       loading={<div>Loading CodeSync Editor...</div>}
       options={{
         fontSize,

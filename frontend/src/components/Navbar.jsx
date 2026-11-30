@@ -36,13 +36,6 @@ export default function Navbar({
           {connected ? "API Online" : "Check API"}
         </button>
 
-        <button
-          className="icon-button"
-          title="Collaboration coming in Phase 3"
-          disabled
-        >
-          <Users size={18} />
-        </button>
 
         <button
           className="icon-button"

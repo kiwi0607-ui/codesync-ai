@@ -1,0 +1,268 @@
+.room-manager-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(5px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.room-manager {
+  width: 100%;
+  max-width: 480px;
+  max-height: 85vh;
+  overflow-y: auto;
+  background: #181d27;
+  color: #f8fafc;
+  border: 1px solid #303646;
+  border-radius: 16px;
+  padding: 26px;
+  box-shadow: 0 20px 70px #00000060;
+  box-sizing: border-box;
+}
+
+.rm-header,
+.rm-heading,
+.rm-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.rm-heading {
+  color: #a5b4fc;
+}
+
+.rm-heading h2 {
+  font-size: 21px;
+  margin: 0;
+}
+
+.rm-icon-button {
+  background: transparent;
+  color: #94a3b8;
+  border: none;
+  cursor: pointer;
+  padding: 7px;
+  border-radius: 6px;
+}
+
+.rm-icon-button:hover {
+  background: #303646;
+  color: white;
+}
+
+.rm-room-info {
+  background: #10141d;
+  border: 1px solid #303646;
+  padding: 18px;
+  border-radius: 10px;
+  margin: 24px 0 15px;
+}
+
+.rm-room-info h3 {
+  margin: 0 0 12px;
+  overflow-wrap: anywhere;
+}
+
+.rm-room-info p {
+  color: #94a3b8;
+  font-size: 13px;
+  margin-bottom: 0;
+}
+
+.rm-role {
+  display: inline-block;
+  background: #29274d;
+  color: #c7d2fe;
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  text-transform: capitalize;
+}
+
+.rm-role.owner {
+  background: #422d15;
+  color: #fbbf24;
+}
+
+.rm-role.editor {
+  background: #14392b;
+  color: #86efac;
+}
+
+.rm-role.viewer {
+  background: #25344a;
+  color: #93c5fd;
+}
+
+.rm-primary,
+.rm-secondary,
+.rm-delete {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  width: 100%;
+  padding: 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.rm-secondary {
+  background: #222837;
+  border: 1px solid #303646;
+  color: #e2e8f0;
+}
+
+.rm-primary {
+  background: #6366f1;
+  border: none;
+  color: white;
+  margin-top: 16px;
+}
+
+.rm-primary:hover {
+  background: #4f46e5;
+}
+
+.rm-primary:disabled,
+.rm-delete:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.rm-section-header {
+  margin-top: 22px;
+}
+
+.rm-section-header h3 {
+  font-size: 16px;
+}
+
+.rm-members {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rm-member {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  background: #10141d;
+  border: 1px solid #303646;
+  border-radius: 8px;
+}
+
+.rm-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: #6366f1;
+  color: white;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+}
+
+.rm-member-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  overflow-wrap: anywhere;
+}
+
+.rm-member-info span {
+  color: #94a3b8;
+  font-size: 12px;
+}
+
+.rm-invite-section {
+  margin-top: 26px;
+  padding-top: 15px;
+  border-top: 1px solid #303646;
+}
+
+.rm-invite-section h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 17px;
+}
+
+.rm-invite-section label {
+  display: block;
+  margin: 16px 0 8px;
+  font-size: 13px;
+  color: #cbd5e1;
+}
+
+.rm-invite-section input,
+.rm-invite-section select {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px;
+  background: #10141d;
+  color: #f8fafc;
+  border: 1px solid #303646;
+  border-radius: 8px;
+  outline: none;
+}
+
+.rm-invite-section input:focus,
+.rm-invite-section select:focus {
+  border-color: #818cf8;
+}
+
+.rm-permission-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #94a3b8;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.rm-danger-zone {
+  margin-top: 25px;
+  border-top: 1px solid #303646;
+  padding-top: 15px;
+}
+
+.rm-danger-zone h3 {
+  color: #f87171;
+  font-size: 15px;
+}
+
+.rm-delete {
+  background: #451a1a;
+  border: 1px solid #7f1d1d;
+  color: #fca5a5;
+}
+
+.rm-error,
+.rm-success {
+  padding: 12px;
+  margin-top: 15px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.rm-error {
+  background: #451a1a;
+  color: #fca5a5;
+}
+
+.rm-success {
+  background: #14392b;
+  color: #86efac;
+}

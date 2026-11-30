@@ -1,4 +1,5 @@
-
+from app.routers.auth import router as auth_router
+from app.routers.rooms import router as rooms_router
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -7,7 +8,8 @@ app = FastAPI(
     description="Real-time collaborative coding platform",
     version="1.0.0"
 )
-
+app.include_router(rooms_router)
+app.include_router(auth_router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173"],

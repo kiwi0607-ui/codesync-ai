@@ -21,3 +21,34 @@ Thumbs.db
 
 # Old duplicate frontend
 /backend/frontend/
+
+node_modules/
+.envs
+.env
+.venv/
+__pycache__/
+*.pyc
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Node.js
+node_modules/
+dist/
+
+# Logs
+*.log
+
+# IDE
+.vscode/
+
+# Test cache
+.pytest_cache/

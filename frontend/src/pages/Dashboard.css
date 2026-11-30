@@ -1,0 +1,250 @@
+.dashboard-page {
+  min-height: 100vh;
+  background: #10131b;
+  color: #f8fafc;
+  font-family: Inter, Arial, sans-serif;
+}
+
+.dashboard-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 20px 5%;
+  background: #181d27;
+  border-bottom: 1px solid #303646;
+}
+
+.dashboard-logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 22px;
+  font-weight: 700;
+  color: #818cf8;
+}
+
+.dashboard-account {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.dashboard-avatar {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  background: #6366f1;
+  color: white;
+  border-radius: 50%;
+  font-weight: 700;
+}
+
+.dashboard-main {
+  max-width: 1200px;
+  margin: auto;
+  padding: 45px 24px;
+}
+
+.dashboard-eyebrow {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: #818cf8;
+}
+
+.dashboard-welcome h1 {
+  font-size: 36px;
+  margin: 12px 0;
+}
+
+.dashboard-welcome p {
+  color: #94a3b8;
+}
+
+.dashboard-stats {
+  display: grid;
+  grid-template-columns:
+    repeat(auto-fit, minmax(180px, 1fr));
+  gap: 20px;
+  margin: 32px 0;
+}
+
+.dashboard-stat {
+  background: #181d27;
+  border: 1px solid #303646;
+  border-radius: 12px;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dashboard-stat svg {
+  color: #818cf8;
+}
+
+.dashboard-stat span {
+  color: #94a3b8;
+  font-size: 14px;
+}
+
+.dashboard-stat strong {
+  font-size: 30px;
+}
+
+.dashboard-create {
+  padding: 28px;
+  border: 1px solid #303646;
+  border-radius: 12px;
+  background: #181d27;
+  margin-bottom: 36px;
+}
+
+.dashboard-create h2 {
+  margin-top: 0;
+  font-size: 21px;
+}
+
+.dashboard-create p {
+  color: #94a3b8;
+  font-size: 14px;
+}
+
+.dashboard-create form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.dashboard-create input {
+  flex: 1;
+  min-width: 180px;
+  padding: 13px;
+  border: 1px solid #303646;
+  background: #10131b;
+  border-radius: 8px;
+  color: white;
+  outline: none;
+}
+
+.dashboard-create input:focus {
+  border-color: #818cf8;
+}
+
+.dashboard-primary,
+.dashboard-secondary,
+.dashboard-open {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 16px;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.dashboard-primary {
+  background: #6366f1;
+  color: white;
+  border: none;
+}
+
+.dashboard-primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.dashboard-secondary {
+  background: #222837;
+  color: #e2e8f0;
+  border: 1px solid #303646;
+}
+
+.dashboard-section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 22px;
+}
+
+.dashboard-room-grid {
+  display: grid;
+  grid-template-columns:
+    repeat(auto-fill, minmax(250px, 1fr));
+  gap: 20px;
+}
+
+.dashboard-room-card {
+  padding: 24px;
+  background: #181d27;
+  border: 1px solid #303646;
+  border-radius: 12px;
+  transition: border-color 0.2s;
+}
+
+.dashboard-room-card:hover {
+  border-color: #818cf8;
+}
+
+.dashboard-room-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: #818cf8;
+}
+
+.dashboard-role {
+  font-size: 12px;
+  background: #29274d;
+  color: #a5b4fc;
+  border-radius: 6px;
+  padding: 5px 10px;
+}
+
+.dashboard-room-card h3 {
+  margin: 22px 0 12px;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-language {
+  color: #facc15;
+  font-size: 13px;
+}
+
+.dashboard-room-date {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 18px 0;
+  color: #94a3b8;
+  font-size: 13px;
+}
+
+.dashboard-open {
+  width: 100%;
+  justify-content: space-between;
+  background: #29274d;
+  border: 1px solid #424078;
+  color: #c7d2fe;
+}
+
+.dashboard-empty {
+  text-align: center;
+  padding: 50px;
+  color: #94a3b8;
+  border: 1px dashed #303646;
+  border-radius: 12px;
+}
+
+.dashboard-error {
+  padding: 14px;
+  background: #451a1a;
+  color: #fca5a5;
+  border-radius: 8px;
+  margin-bottom: 20px;
+}

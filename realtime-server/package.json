@@ -1,0 +1,18 @@
+{
+  "name": "codesync-realtime-server",
+  "version": "1.0.0",
+  "description": "Real-time collaborative editing server for CodeSync AI",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "@y/websocket-server": "0.1.1",
+    "dotenv": "^18.0.10",
+    "jsonwebtoken": "^9.0.3",
+    "lib0": "^0.2.120",
+    "ws": "^8.23.1",
+    "yjs": "13.6.33"
+  }
+}
