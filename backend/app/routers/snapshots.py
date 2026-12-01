@@ -1,3 +1,4 @@
+
 import base64
 import secrets
 
@@ -33,11 +34,8 @@ router = APIRouter(
 
 
 def verify_internal_secret(
-    x_internal_secret: str | None = Header(
-        default=None
-    )
+    x_internal_secret: str | None = Header(default=None)
 ):
-
     if not x_internal_secret:
         raise HTTPException(
             status_code=401,
@@ -64,36 +62,26 @@ def create_snapshot(
     db: Session = Depends(get_db),
     _: None = Depends(verify_internal_secret)
 ):
-
-    return save_snapshot(
-        db,
-        room_id,
-        data
-    )
+    return save_snapshot(db, room_id, data)
 
 
 @router.get(
     "/{room_id}",
-    response_model=SnapshotRestore
+    response_model=SnapshotRestore | None
 )
 def restore_snapshot(
     room_id: str,
     db: Session = Depends(get_db),
     _: None = Depends(verify_internal_secret)
 ):
-
     get_room(db, room_id)
 
-    snapshot = get_latest_snapshot(
-        db,
-        room_id
-    )
+    snapshot = get_latest_snapshot(db, room_id)
 
+    # A new room does not have a snapshot yet.
+    # Return HTTP 200 with null instead of HTTP 404.
     if snapshot is None:
-        raise HTTPException(
-            status_code=404,
-            detail="No saved snapshot found"
-        )
+        return None
 
     encoded_state = None
 

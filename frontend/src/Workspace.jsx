@@ -1,3 +1,5 @@
+import useSaveStatus from "./hooks/useSaveStatus";
+import SaveStatus from "./components/SaveStatus";
 import RoomManager from "./components/RoomManager";
 import { Users } from "lucide-react";
 import { useAuth } from "./context/AuthContext";
@@ -52,6 +54,12 @@ export default function Workspace() {
     editor,
     roomId,
     username
+  );
+
+  const saveStatus = useSaveStatus(
+    roomId,
+    status,
+    synced
   );
 
   function addLog(message) {
@@ -161,6 +169,7 @@ export default function Workspace() {
             </span>
 
             <div className="editor-settings">
+              <SaveStatus status={saveStatus} />
               <button
                 onClick={() => setShowRoomManager(true)}
                 style={{
