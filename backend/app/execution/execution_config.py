@@ -1,0 +1,18 @@
+
+class ExecutionConfig:
+    DOCKER_IMAGE = "python:3.12-slim"
+
+    TIMEOUT_SECONDS = 5
+    DOCKER_COMMAND_TIMEOUT = 15
+
+    MEMORY_LIMIT = "128m"
+    CPU_LIMIT = "0.5"
+    PIDS_LIMIT = 32
+
+    MAX_CODE_LENGTH = 20000
+    MAX_INPUT_LENGTH = 10000
+    MAX_OUTPUT_LENGTH = 20000
+
+    MAX_CONCURRENT_EXECUTIONS = 2
+
+    SUPPORTED_LANGUAGES = ("python",)

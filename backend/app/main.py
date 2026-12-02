@@ -1,3 +1,4 @@
+from app.routers.execution import router as execution_router
 from app.routers.analysis import router as analysis_router
 from app.routers.auth import router as auth_router
 from app.routers.snapshots import router as snapshots_router
@@ -11,6 +12,7 @@ app = FastAPI(
     version="1.0.0"
 )
 
+app.include_router(execution_router)
 app.include_router(snapshots_router)
 app.include_router(rooms_router)
 app.include_router(auth_router)

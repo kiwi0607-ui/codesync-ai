@@ -10,6 +10,7 @@ import { useNavigate } from "react-router-dom";
 import { useState, useEffect, useRef } from "react";
 
 import { analyzePythonCode } from "./api/analysis";
+import { executePythonCode } from "./api/execution";
 
 import Navbar from "./components/Navbar";
 import Sidebar from "./components/Sidebar";
@@ -29,6 +30,13 @@ export default function Workspace() {
   const [theme, setTheme] = useState("vs-dark");
   const [fontSize, setFontSize] = useState(15);
   const [connected, setConnected] = useState(false);
+  // Python execution states
+  const [running, setRunning] = useState(false);
+  const [stdin, setStdin] = useState("");
+  const [executionResult, setExecutionResult] = useState(null);
+
+  const executionPending = useRef(false);
+  const executionRequestId = useRef(0);
 
   // AI analysis states
   const [analysis, setAnalysis] = useState(null);
@@ -175,6 +183,18 @@ export default function Workspace() {
 
   }, [roomId, editor]);
 
+  useEffect(() => {
+    executionRequestId.current += 1;
+
+    setExecutionResult(null);
+    setStdin("");
+    setRunning(executionPending.current);
+
+    return () => {
+        executionRequestId.current += 1;
+    };
+  }, [roomId, editor]);
+
   function handleJoin(newRoom, newUsername) {
     // Invalidate previous analysis requests
     analysisRequestId.current += 1;
@@ -202,11 +222,105 @@ export default function Workspace() {
     addLog(`Joined room: ${newRoom}`);
   }
 
-  function handleRun() {
-    addLog(
-      "Secure code execution will be enabled in Phase 7."
-    );
+  
+  async function handleRun() {
+      if (executionPending.current) return;
+
+      if (!editor) {
+          addLog("[ERROR] Editor is not ready.");
+          return;
+      }
+
+      if (!synced || status !== "connected") {
+          addLog("[ERROR] Wait for the editor to synchronize.");
+          return;
+      }
+
+      const code = editor.getValue();
+
+      if (!code.trim()) {
+          addLog("[ERROR] Enter Python code to execute.");
+          return;
+      }
+
+      if (code.length > 20000) {
+          addLog("[ERROR] Code exceeds the execution limit.");
+          return;
+      }
+
+      if (stdin.length > 10000) {
+          addLog("[ERROR] Standard input is too long.");
+          return;
+      }
+
+      const requestId = ++executionRequestId.current;
+
+      executionPending.current = true;
+
+      setRunning(true);
+      setExecutionResult(null);
+
+      addLog("[EXECUTION] Running Python program...");
+
+      try {
+          const result = await executePythonCode(code, stdin);
+
+          if (requestId !== executionRequestId.current) {
+              return;
+          }
+
+          setExecutionResult(result);
+
+          if (result.status === "success") {
+              addLog("[SUCCESS] Program executed successfully.");
+          } else {
+              addLog(`[EXECUTION] ${result.message}`);
+          }
+
+          addLog(
+              `Execution time: ${result.execution_time} seconds`
+          );
+
+      } catch (error) {
+          if (requestId !== executionRequestId.current) {
+              return;
+          }
+
+          let message = "Unable to execute Python code.";
+
+          if (error.response?.status === 401) {
+              message = "Session expired. Please log in again.";
+          } else if (error.response?.status === 429) {
+              message = "Execution engine is busy. Try again.";
+          } else if (
+              typeof error.response?.data?.detail === "string"
+          ) {
+              message = error.response.data.detail;
+          } else if (!error.response) {
+              message = "Execution server unavailable or timed out.";
+          }
+
+          setExecutionResult({
+              success: false,
+              status: "engine_error",
+              stdout: "",
+              stderr: message,
+              exit_code: null,
+              execution_time: null,
+              message,
+          });
+
+          addLog(`[ERROR] ${message}`);
+
+      } finally {
+          executionPending.current = false;
+
+          if (requestId === executionRequestId.current) {
+              setRunning(false);
+          }
+      }
   }
+
 
   // Intelligent code analysis
   async function handleAnalyze() {
@@ -367,6 +481,7 @@ export default function Workspace() {
         setTheme={setTheme}
         onRun={handleRun}
         onCheckBackend={checkBackend}
+        running={running}
       />
 
       <CollaborationBar
@@ -454,7 +569,14 @@ export default function Workspace() {
 
           <Terminal
             logs={logs}
-            onClear={() => setLogs([])}
+            running={running}
+            stdin={stdin}
+            setStdin={setStdin}
+            executionResult={executionResult}
+            onClear={() => {
+                setLogs([]);
+                setExecutionResult(null);
+            }}
           />
 
         </section>
