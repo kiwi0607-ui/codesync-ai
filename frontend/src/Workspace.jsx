@@ -1,10 +1,15 @@
+import useAutoAnalysis from "./hooks/useAutoAnalysis";
+import useCodeDiagnostics from "./hooks/useCodeDiagnostics";
 import useSaveStatus from "./hooks/useSaveStatus";
 import SaveStatus from "./components/SaveStatus";
 import RoomManager from "./components/RoomManager";
+
 import { Users } from "lucide-react";
 import { useAuth } from "./context/AuthContext";
 import { useNavigate } from "react-router-dom";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+
+import { analyzePythonCode } from "./api/analysis";
 
 import Navbar from "./components/Navbar";
 import Sidebar from "./components/Sidebar";
@@ -25,6 +30,18 @@ export default function Workspace() {
   const [fontSize, setFontSize] = useState(15);
   const [connected, setConnected] = useState(false);
 
+  // AI analysis states
+  const [analysis, setAnalysis] = useState(null);
+  const [analyzing, setAnalyzing] = useState(false);
+  const [analysisError, setAnalysisError] = useState("");
+  const [analyzedCode, setAnalyzedCode] = useState(null);
+  const [analysisStale, setAnalysisStale] = useState(false);
+  const [autoAnalysis, setAutoAnalysis] = useState(true);
+  const [autoAnalysisPaused, setAutoAnalysisPaused] = useState(false);
+
+  const analysisRequestId = useRef(0);
+  const analysisPending = useRef(false);
+
   const { user } = useAuth();
   const navigate = useNavigate();
 
@@ -40,7 +57,6 @@ export default function Workspace() {
       : "codesync-demo";
   });
 
-  // Use the authenticated user's username
   const [username, setUsername] = useState(
     user?.username || "Developer"
   );
@@ -50,17 +66,39 @@ export default function Workspace() {
     "[SYSTEM] Collaborative workspace ready.",
   ]);
 
+  // Real-time collaboration
   const { status, users, synced } = useCollaboration(
     editor,
     roomId,
     username
   );
 
+  // PostgreSQL autosave status
   const saveStatus = useSaveStatus(
     roomId,
     status,
     synced
   );
+
+  // Monaco inline diagnostics
+  useCodeDiagnostics(
+    editor,
+    analysis,
+    analysisStale,
+    analyzing
+  );
+
+  useAutoAnalysis({
+    editor,
+    enabled: autoAnalysis && !autoAnalysisPaused,
+    synced,
+    connected: connected && status === "connected",
+    analyzing,
+    roomId,
+    analyzedCode,
+    onAnalyze: handleAnalyze,
+    delay: 1500,
+  });
 
   function addLog(message) {
     setLogs((previous) => [
@@ -97,7 +135,57 @@ export default function Workspace() {
     addLog(`Collaboration server: ${status}`);
   }, [status]);
 
+  // Detect changes after analysis
+  useEffect(() => {
+    if (!editor) return;
+
+    function checkStaleAnalysis() {
+      setAnalysisStale(
+        analyzedCode !== null &&
+        editor.getValue() !== analyzedCode
+      );
+    }
+
+    checkStaleAnalysis();
+
+    const subscription =
+      editor.onDidChangeModelContent(
+        checkStaleAnalysis
+      );
+
+    return () => subscription.dispose();
+
+  }, [editor, analyzedCode]);
+
+  // Clear analysis when switching rooms
+  useEffect(() => {
+    analysisRequestId.current += 1;
+    analysisPending.current = false;
+
+    setAnalysis(null);
+    setAnalysisError("");
+    setAnalyzedCode(null);
+    setAnalysisStale(false);
+    setAnalyzing(false);
+
+    return () => {
+      analysisRequestId.current += 1;
+      analysisPending.current = false;
+    };
+
+  }, [roomId, editor]);
+
   function handleJoin(newRoom, newUsername) {
+    // Invalidate previous analysis requests
+    analysisRequestId.current += 1;
+    analysisPending.current = false;
+
+    setAnalysis(null);
+    setAnalysisError("");
+    setAnalyzedCode(null);
+    setAnalysisStale(false);
+    setAnalyzing(false);
+
     setRoomId(newRoom);
     setUsername(newUsername);
 
@@ -120,26 +208,157 @@ export default function Workspace() {
     );
   }
 
-  function handleAnalyze() {
-    const code = editor?.getValue() ?? "";
+  // Intelligent code analysis
+  async function handleAnalyze() {
+    if (analysisPending.current) return;
+
+    if (!editor || !synced || status !== "connected") {
+      setAnalysisError(
+        "Wait for the collaborative editor to synchronize."
+      );
+      return;
+    }
+
+    const code = editor.getValue();
+
+    if (!code.trim()) {
+      setAnalysisError(
+        "Enter Python code to analyze."
+      );
+      return;
+    }
+
+    if (code.length > 20000) {
+      setAnalysisError(
+        "Code exceeds the 20,000-character analysis limit."
+      );
+      return;
+    }
+
+    const requestId = ++analysisRequestId.current;
+
+    analysisPending.current = true;
+
+    setAutoAnalysisPaused(false);
+    setAnalyzing(true);
+    setAnalysisError("");
+    setAnalysis(null);
+    setAnalyzedCode(null);
+    setAnalysisStale(false);
 
     addLog(
-      `Analysis requested: ${code.length} characters.`
+      `Analyzing ${code.length} characters of Python code...`
     );
 
-    addLog(
-      "AI analysis will be enabled in Phase 5."
+    try {
+      const result = await analyzePythonCode(code);
+
+      if (requestId !== analysisRequestId.current) {
+        return;
+      }
+
+      setAnalysis(result);
+      setAnalyzedCode(code);
+
+      setAnalysisStale(
+        editor.getValue() !== code
+      );
+
+      addLog("Code analysis completed.");
+
+      const summary = result.summary;
+
+      if (summary) {
+        addLog(
+          `Analysis: ${summary.errors} errors, ` +
+          `${summary.warnings} warnings, ` +
+          `${summary.information} informational issues.`
+        );
+      }
+
+      if (result.complexity) {
+        addLog(
+          "Estimated time complexity: " +
+          result.complexity.time_complexity
+        );
+      }
+
+    } catch (error) {
+      if (requestId !== analysisRequestId.current) {
+        return;
+      }
+
+      let message =
+        "Code analysis failed. Try again.";
+
+      if (error.response?.status === 401) {
+        message =
+          "Session expired. Please log in again.";
+
+      } else if (error.response?.status === 403) {
+        message =
+          "Authentication failed. Please log in again.";
+
+      } else if (
+        typeof error.response?.data?.detail === "string"
+      ) {
+        message = error.response.data.detail;
+
+      } else if (!error.response) {
+        message =
+          "Unable to connect to the analysis server.";
+      }
+
+      setAnalysisError(message);
+      setAutoAnalysisPaused(true);
+      addLog(`Analysis failed: ${message}`);
+
+    } finally {
+      if (requestId === analysisRequestId.current) {
+        analysisPending.current = false;
+        setAnalyzing(false);
+      }
+    }
+  }
+
+  // Navigate to the detected issue
+  function handleGoToLine(line) {
+    if (!editor || analysisStale) return;
+
+    if (editor.getValue() !== analyzedCode) return;
+
+    const model = editor.getModel();
+
+    if (!model) return;
+
+    const targetLine = Math.max(
+      1,
+      Math.min(
+        Math.trunc(Number(line) || 1),
+        model.getLineCount()
+      )
     );
+
+    editor.revealLineInCenter(targetLine);
+
+    editor.setPosition({
+      lineNumber: targetLine,
+      column: 1,
+    });
+
+    editor.focus();
   }
 
   return (
     <div className="app">
+
       {showRoomManager && (
         <RoomManager
           roomId={roomId}
           onClose={() => setShowRoomManager(false)}
         />
       )}
+
       <RemoteCursorStyles users={users} />
 
       <Navbar
@@ -159,9 +378,11 @@ export default function Workspace() {
       />
 
       <main className="workspace">
+
         <Sidebar />
 
         <section className="editor-section">
+
           <div className="editor-toolbar">
 
             <span className="editor-tab">
@@ -169,7 +390,9 @@ export default function Workspace() {
             </span>
 
             <div className="editor-settings">
+
               <SaveStatus status={saveStatus} />
+
               <button
                 onClick={() => setShowRoomManager(true)}
                 style={{
@@ -188,7 +411,6 @@ export default function Workspace() {
                 Members
               </button>
 
-              {/* Dashboard navigation button */}
               <button
                 onClick={() => navigate("/dashboard")}
                 style={{
@@ -234,12 +456,28 @@ export default function Workspace() {
             logs={logs}
             onClear={() => setLogs([])}
           />
+
         </section>
 
-        <SuggestionPanel onAnalyze={handleAnalyze} />
+        <SuggestionPanel
+          onAnalyze={handleAnalyze}
+          analysis={analysis}
+          analyzing={analyzing}
+          error={analysisError}
+          stale={analysisStale}
+          onGoToLine={handleGoToLine}
+          autoAnalysis={autoAnalysis}
+          autoAnalysisPaused={autoAnalysisPaused}
+          onToggleAutoAnalysis={() => {
+            setAutoAnalysis(!autoAnalysis);
+            setAutoAnalysisPaused(false);
+          }}
+        />
+
       </main>
 
       <footer className="status-bar">
+
         <span>Room: {roomId}</span>
 
         <span>
@@ -253,7 +491,9 @@ export default function Workspace() {
           <span>UTF-8</span>
           <span>Python</span>
         </div>
+
       </footer>
+
     </div>
   );
 }

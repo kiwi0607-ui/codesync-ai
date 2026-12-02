@@ -1,3 +1,4 @@
+from app.routers.analysis import router as analysis_router
 from app.routers.auth import router as auth_router
 from app.routers.snapshots import router as snapshots_router
 from app.routers.rooms import router as rooms_router
@@ -13,6 +14,7 @@ app = FastAPI(
 app.include_router(snapshots_router)
 app.include_router(rooms_router)
 app.include_router(auth_router)
+app.include_router(analysis_router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173"],
