@@ -145,3 +145,48 @@
         transform: rotate(360deg);
     }
 }
+
+/* Context-aware AI debugging */
+
+.debug-ai-container {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(148, 163, 184, 0.15);
+}
+
+.debug-ai-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 9px 16px;
+    background: linear-gradient(135deg, #7c3aed, #4f46e5);
+    color: #ffffff;
+    border: none;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.debug-ai-button:hover:not(:disabled) {
+    background: linear-gradient(135deg, #8b5cf6, #6366f1);
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(124, 58, 237, 0.25);
+}
+
+.debug-ai-button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.debug-ai-description {
+    font-size: 11px;
+    color: #94a3b8;
+    line-height: 1.5;
+}

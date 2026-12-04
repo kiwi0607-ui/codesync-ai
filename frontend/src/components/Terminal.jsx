@@ -8,6 +8,7 @@ import {
     CheckCircle2,
     AlertCircle,
     Clock,
+    Sparkles,
 } from "lucide-react";
 
 import "./Terminal.css";
@@ -19,6 +20,8 @@ export default function Terminal({
     stdin = "",
     setStdin,
     executionResult,
+    onDebugWithAI,
+    canDebugWithAI = false,
 }) {
     const [activeTab, setActiveTab] = useState("output");
 
@@ -201,6 +204,34 @@ export default function Terminal({
                                     </span>
 
                                 </div>
+
+                                {/* Context-aware AI debugging */}
+
+                                {executionResult.status === "runtime_error" && (
+                                    <div className="debug-ai-container">
+
+                                        <button
+                                            type="button"
+                                            className="debug-ai-button"
+                                            onClick={onDebugWithAI}
+                                            disabled={
+                                                !canDebugWithAI ||
+                                                running ||
+                                                typeof onDebugWithAI !== "function"
+                                            }
+                                        >
+                                            <Sparkles size={16} />
+                                            Debug with AI
+                                        </button>
+
+                                        <small className="debug-ai-description">
+                                            Get intelligent debugging hints
+                                            based on your code and runtime error.
+                                        </small>
+
+                                    </div>
+                                )}
+
                             </>
                         )}
 

@@ -1,3 +1,5 @@
+import AIMentor from "./components/AIMentor";
+import "./components/AssistantPanel.css";
 import useAutoAnalysis from "./hooks/useAutoAnalysis";
 import useCodeDiagnostics from "./hooks/useCodeDiagnostics";
 import useSaveStatus from "./hooks/useSaveStatus";
@@ -35,6 +37,11 @@ export default function Workspace() {
   const [stdin, setStdin] = useState("");
   const [executionResult, setExecutionResult] = useState(null);
 
+  const [executionSnapshot, setExecutionSnapshot] = useState(null);
+  const [executionStale, setExecutionStale] = useState(false);
+  const [debugRequest, setDebugRequest] = useState(null);
+  const debugRequestId = useRef(0);
+
   const executionPending = useRef(false);
   const executionRequestId = useRef(0);
 
@@ -46,6 +53,7 @@ export default function Workspace() {
   const [analysisStale, setAnalysisStale] = useState(false);
   const [autoAnalysis, setAutoAnalysis] = useState(true);
   const [autoAnalysisPaused, setAutoAnalysisPaused] = useState(false);
+  const [activeAssistant, setActiveAssistant] = useState("static");
 
   const analysisRequestId = useRef(0);
   const analysisPending = useRef(false);
@@ -187,6 +195,9 @@ export default function Workspace() {
     executionRequestId.current += 1;
 
     setExecutionResult(null);
+    setExecutionSnapshot(null);
+    setExecutionStale(false);
+    setDebugRequest(null);
     setStdin("");
     setRunning(executionPending.current);
 
@@ -194,6 +205,54 @@ export default function Workspace() {
         executionRequestId.current += 1;
     };
   }, [roomId, editor]);
+
+  // Compare the current collaborative document with the executed snapshot.
+  useEffect(() => {
+    if (!editor || !executionSnapshot) return;
+
+    function checkStaleExecution() {
+      const stale = editor.getValue() !== executionSnapshot.code;
+      setExecutionStale(stale);
+      if (stale) setDebugRequest(null);
+    }
+
+    checkStaleExecution();
+    const subscription = editor.onDidChangeModelContent(checkStaleExecution);
+    return () => subscription.dispose();
+  }, [editor, executionSnapshot]);
+
+  const canDebugWithAI = Boolean(
+    editor && synced && status === "connected" && !running &&
+    executionResult?.status === "runtime_error" &&
+    executionSnapshot?.roomId === roomId &&
+    executionSnapshot?.editor === editor &&
+    executionSnapshot.code.length <= 6000 &&
+    !executionStale && editor.getValue() === executionSnapshot.code
+  );
+
+  function handleDebugWithAI() {
+    if (!canDebugWithAI || executionPending.current ||
+        editor.getValue() !== executionSnapshot.code) {
+      addLog("[AI] Run the current code again before debugging.");
+      return;
+    }
+
+    setDebugRequest({
+      id: ++debugRequestId.current,
+      roomId,
+      code: executionSnapshot.code,
+      question: "Explain this runtime error and give me progressive debugging hints.",
+      mode: "hint",
+      execution: {
+        status: executionResult.status,
+        stdout: "",
+        stderr: (executionResult.stderr || "").slice(-20000),
+        exit_code: executionResult.exit_code ?? null,
+        execution_time: executionResult.execution_time ?? null,
+      },
+    });
+    setActiveAssistant("ai");
+  }
 
   function handleJoin(newRoom, newUsername) {
     // Invalidate previous analysis requests
@@ -205,6 +264,14 @@ export default function Workspace() {
     setAnalyzedCode(null);
     setAnalysisStale(false);
     setAnalyzing(false);
+
+    if (newRoom !== roomId) {
+      executionRequestId.current += 1;
+      setExecutionResult(null);
+      setExecutionSnapshot(null);
+      setExecutionStale(false);
+      setDebugRequest(null);
+    }
 
     setRoomId(newRoom);
     setUsername(newUsername);
@@ -259,6 +326,9 @@ export default function Workspace() {
 
       setRunning(true);
       setExecutionResult(null);
+      setExecutionSnapshot(null);
+      setExecutionStale(false);
+      setDebugRequest(null);
 
       addLog("[EXECUTION] Running Python program...");
 
@@ -270,6 +340,8 @@ export default function Workspace() {
           }
 
           setExecutionResult(result);
+          setExecutionSnapshot({ code, roomId, editor });
+          setExecutionStale(editor.getValue() !== code);
 
           if (result.status === "success") {
               addLog("[SUCCESS] Program executed successfully.");
@@ -315,9 +387,8 @@ export default function Workspace() {
       } finally {
           executionPending.current = false;
 
-          if (requestId === executionRequestId.current) {
-              setRunning(false);
-          }
+          // No new execution can start while executionPending is true.
+          setRunning(false);
       }
   }
 
@@ -573,28 +644,78 @@ export default function Workspace() {
             stdin={stdin}
             setStdin={setStdin}
             executionResult={executionResult}
+            onDebugWithAI={handleDebugWithAI}
+            canDebugWithAI={canDebugWithAI}
             onClear={() => {
                 setLogs([]);
                 setExecutionResult(null);
+                setExecutionSnapshot(null);
+                setExecutionStale(false);
+                setDebugRequest(null);
             }}
           />
 
         </section>
 
-        <SuggestionPanel
-          onAnalyze={handleAnalyze}
-          analysis={analysis}
-          analyzing={analyzing}
-          error={analysisError}
-          stale={analysisStale}
-          onGoToLine={handleGoToLine}
-          autoAnalysis={autoAnalysis}
-          autoAnalysisPaused={autoAnalysisPaused}
-          onToggleAutoAnalysis={() => {
-            setAutoAnalysis(!autoAnalysis);
-            setAutoAnalysisPaused(false);
-          }}
-        />
+        
+<aside className="assistant-panel">
+
+  <div className="assistant-tabs">
+
+    <button
+      className={
+        activeAssistant === "static" ? "active" : ""
+      }
+      onClick={() => setActiveAssistant("static")}
+    >
+      Static Analysis
+    </button>
+
+    <button
+      className={
+        activeAssistant === "ai" ? "active" : ""
+      }
+      onClick={() => setActiveAssistant("ai")}
+    >
+      AI Mentor
+    </button>
+
+  </div>
+
+  <div
+    className="assistant-content"
+    hidden={activeAssistant !== "static"}
+  >
+    <SuggestionPanel
+      onAnalyze={handleAnalyze}
+      analysis={analysis}
+      analyzing={analyzing}
+      error={analysisError}
+      stale={analysisStale}
+      onGoToLine={handleGoToLine}
+      autoAnalysis={autoAnalysis}
+      autoAnalysisPaused={autoAnalysisPaused}
+      onToggleAutoAnalysis={() => {
+        setAutoAnalysis((previous) => !previous);
+        setAutoAnalysisPaused(false);
+      }}
+    />
+  </div>
+
+  <div
+    className="assistant-content"
+    hidden={activeAssistant !== "ai"}
+  >
+    <AIMentor
+      key={roomId}
+      editor={synced && status === "connected" ? editor : null}
+      debugRequest={canDebugWithAI ? debugRequest : null}
+      onClearDebugRequest={() => setDebugRequest(null)}
+    />
+  </div>
+
+</aside>
+
 
       </main>
 
