@@ -1,13 +1,22 @@
-
 import { useEffect, useState } from "react";
 import { getWebSocketTicket } from "../api/rooms";
+
+const WS_URL =
+  import.meta.env.VITE_WS_URL ||
+  "ws://127.0.0.1:1234";
+
+const HTTP_URL = WS_URL
+  .replace(/^ws:/, "http:")
+  .replace(/^wss:/, "https:")
+  .replace(/\/+$/, "");
 
 export default function useSaveStatus(
   roomId,
   connectionStatus,
   synced
 ) {
-  const [saveStatus, setSaveStatus] = useState("waiting");
+  const [saveStatus, setSaveStatus] =
+    useState("waiting");
 
   useEffect(() => {
     if (connectionStatus !== "connected") {
@@ -49,7 +58,7 @@ export default function useSaveStatus(
         if (disposed) return;
 
         const response = await fetch(
-          `http://127.0.0.1:1234/save-status/${encodeURIComponent(roomId)}`,
+          `${HTTP_URL}/save-status/${encodeURIComponent(roomId)}`,
           {
             headers: {
               Authorization: `Bearer ${ticket}`

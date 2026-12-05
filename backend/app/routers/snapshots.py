@@ -91,8 +91,9 @@ def restore_snapshot(
         ).decode("ascii")
 
     return SnapshotRestore(
-        room_id=snapshot.room_id,
-        code_content=snapshot.code_content,
-        yjs_state=encoded_state,
-        created_at=snapshot.created_at
-    )
+    id=snapshot.id,
+    room_id=snapshot.room_id,
+    code_content=snapshot.code_content,
+    yjs_state=encoded_state,
+    created_at=snapshot.created_at
+)

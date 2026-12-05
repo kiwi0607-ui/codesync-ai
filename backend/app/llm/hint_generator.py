@@ -1,10 +1,10 @@
-
 import json
 import threading
 
 from app.llm.llm_config import LLMConfig
 from app.llm.ollama_client import OllamaClient
 from app.llm.prompt_builder import PromptBuilder
+from app.llm.token_manager import TokenManager
 
 
 llm_slots = threading.BoundedSemaphore(
@@ -74,6 +74,22 @@ Do not include Markdown code fences.
 Do not provide the complete corrected program.
 """
 
+        # Validate the complete prompt before AI generation.
+        try:
+            TokenManager.validate(
+                prompt=prompt,
+                mode="hint",
+            )
+
+        except ValueError as error:
+            return {
+                "success": False,
+                "status": "validation_error",
+                "message": str(error),
+                "hints": [],
+            }
+
+        # Prevent concurrent AI generation.
         if not llm_slots.acquire(blocking=False):
             return {
                 "success": False,
@@ -83,15 +99,22 @@ Do not provide the complete corrected program.
             }
 
         try:
-            result = self.client.generate(prompt)
+            result = self.client.generate(
+                prompt=prompt,
+                max_tokens=LLMConfig.get_token_limit("hint"),
+                json_mode=True,
+            )
 
         finally:
             llm_slots.release()
 
+        # Handle AI generation failures.
         if not result.get("success"):
             return {
                 "success": False,
-                "status": "generation_error",
+                "status": result.get(
+                    "status", "generation_error"
+                ),
                 "message": result.get(
                     "message",
                     "AI hint generation failed."
@@ -99,6 +122,22 @@ Do not provide the complete corrected program.
                 "hints": [],
             }
 
+        # Reject incomplete AI responses.
+        if (
+            result.get("truncated")
+            or result.get("done_reason") == "length"
+        ):
+            return {
+                "success": False,
+                "status": "invalid_ai_response",
+                "message": (
+                    "AI hint response was incomplete. "
+                    "Please try again."
+                ),
+                "hints": [],
+            }
+
+        # Parse and validate structured AI hints.
         try:
             parsed = self.parse_response(
                 result["response"]

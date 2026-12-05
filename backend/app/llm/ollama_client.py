@@ -1,4 +1,3 @@
-
 import json
 import socket
 import time
@@ -50,12 +49,33 @@ class OllamaClient:
                 "message": "Ollama service is unavailable.",
             }
 
-    def generate(self, prompt: str) -> dict:
+    def generate(
+    self,
+    prompt: str,
+    max_tokens: int | None = None,
+    json_mode: bool = False,
+) -> dict:
 
         if not prompt.strip():
             return {
                 "success": False,
                 "message": "Prompt cannot be empty.",
+            }
+
+        token_limit = (
+            LLMConfig.MAX_TOKENS
+            if max_tokens is None
+            else max_tokens
+        )
+
+        if (
+            type(token_limit) is not int
+            or token_limit < 1
+            or token_limit > LLMConfig.MAX_TOKENS
+        ):
+            return {
+                "success": False,
+                "message": "Invalid output token limit.",
             }
 
         payload = {
@@ -65,10 +85,13 @@ class OllamaClient:
             "keep_alive": LLMConfig.KEEP_ALIVE,
             "options": {
                 "temperature": LLMConfig.TEMPERATURE,
-                "num_predict": LLMConfig.MAX_TOKENS,
+                "num_predict": token_limit,
                 "num_ctx": LLMConfig.CONTEXT_WINDOW,
             },
         }
+
+        if json_mode:
+            payload["format"] = "json"
 
         request = Request(
             f"{self.base_url}/api/generate",
@@ -97,20 +120,76 @@ class OllamaClient:
                     "message": "AI returned an empty response.",
                 }
 
+            generated_tokens = data.get("eval_count", 0)
+            prompt_tokens = data.get("prompt_eval_count", 0)
+
+            generation_time = (
+                data.get("eval_duration", 0) / 1e9
+            )
+
+            load_time = (
+                data.get("load_duration", 0) / 1e9
+            )
+
+            prompt_time = (
+                data.get("prompt_eval_duration", 0) / 1e9
+            )
+
+            tokens_per_second = (
+                generated_tokens / generation_time
+                if generation_time > 0
+                else 0
+            )
+
+            done_reason = data.get("done_reason")
+
+            if done_reason == "length":
+                return {
+                    "success": False,
+                    "status": "truncated_response",
+                    "model": self.model,
+                    "truncated": True,
+                    "done_reason": done_reason,
+                    "prompt_tokens": prompt_tokens,
+                    "generated_tokens": generated_tokens,
+                    "response_time": round(
+                        time.monotonic() - start_time, 2
+                    ),
+                    "message": (
+                        "AI response exceeded its output limit. "
+                        "Please request a shorter explanation."
+                    ),
+                }
+
             return {
                 "success": True,
                 "model": self.model,
                 "response": answer,
+
                 "response_time": round(
                     time.monotonic() - start_time, 2
                 ),
-                "prompt_tokens": data.get(
-                    "prompt_eval_count", 0
-                ),
-                "generated_tokens": data.get(
-                    "eval_count", 0
-                ),
-                "done_reason": data.get("done_reason"),
+
+                "prompt_tokens": prompt_tokens,
+                "generated_tokens": generated_tokens,
+                "done_reason": done_reason,
+
+                "truncated": done_reason == "length",
+
+                "performance": {
+                    "model_load_time": round(load_time, 3),
+                    "prompt_processing_time": round(
+                        prompt_time, 3
+                    ),
+                    "generation_time": round(
+                        generation_time, 3
+                    ),
+                    "tokens_per_second": round(
+                        tokens_per_second, 2
+                    ),
+                    "max_tokens": token_limit,
+                },
+
                 "message": "AI response generated successfully.",
             }
 

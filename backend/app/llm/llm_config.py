@@ -1,4 +1,3 @@
-
 class LLMConfig:
 
     BASE_URL = "http://127.0.0.1:11434"
@@ -19,4 +18,21 @@ class LLMConfig:
 
     MAX_CONCURRENT_REQUESTS = 1
 
-    KEEP_ALIVE = "5m"
+    KEEP_ALIVE = "15m"
+
+    MODE_TOKEN_LIMITS = {
+        "chat": 192,
+        "explain": 256,
+        "debug": 384,
+        "optimize": 384,
+        "complexity": 256,
+        "review": 384,
+        "hint": 512,
+    }
+
+    @classmethod
+    def get_token_limit(cls, mode: str) -> int:
+        return cls.MODE_TOKEN_LIMITS.get(
+            mode,
+            cls.MAX_TOKENS
+        )

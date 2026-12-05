@@ -13,6 +13,11 @@ class SnapshotCreate(BaseModel):
         max_length=8_000_000
     )
 
+    expected_snapshot_id: int | None = Field(
+        ...,
+        ge=1
+    )
+
 
 class SnapshotResponse(BaseModel):
 
@@ -29,6 +34,7 @@ class SnapshotResponse(BaseModel):
 
 class SnapshotRestore(BaseModel):
 
+    id: int
     room_id: str
     code_content: str
     yjs_state: str | None = None

@@ -1,3 +1,4 @@
+from app.llm.token_manager import TokenManager
 from app.llm.context_builder import ContextBuilder
 from app.analysis.suggestion_engine import SuggestionEngine
 
@@ -71,6 +72,18 @@ class HybridEngine:
                 analysis=static_analysis,
                 execution=execution_context,
             )
+            try:
+                TokenManager.validate(
+                    prompt=prompt,
+                    mode=mode,
+                )
+
+            except ValueError as error:
+                return {
+                    "success": False,
+                    "status": "validation_error",
+                    "message": str(error),
+                }
 
             if not llm_slots.acquire(blocking=False):
 
@@ -86,11 +99,20 @@ class HybridEngine:
             else:
                 try:
                     ai_result = self.llm_client.generate(
-                        prompt
+                        prompt=prompt,
+                        max_tokens=LLMConfig.get_token_limit(mode),
                     )
                 finally:
                     llm_slots.release()
-
+        if ai_result.get("status") == "validation_error":
+            return {
+                "success": False,
+                "status": "validation_error",
+                "message": ai_result.get(
+                    "message",
+                    "Invalid AI request."
+                ),
+            }
         ai_success = ai_result.get("success", False)
 
         static_success = bool(
@@ -124,9 +146,18 @@ class HybridEngine:
             "static_analysis": static_analysis,
             "execution_context": execution_context,
             "ai_available": ai_success,
-            "ai_response": ai_result.get("response"),
-            "problem": ai_result.get("problem"),
-            "hints": ai_result.get("hints", []),
+            "ai_response": (
+                ai_result.get("response")
+                if ai_success else None
+            ),
+            "problem": (
+                ai_result.get("problem")
+                if ai_success else None
+            ),
+            "hints": (
+                ai_result.get("hints", [])
+                if ai_success else []
+            ),
             "response_time": ai_result.get(
                 "response_time"
             ),

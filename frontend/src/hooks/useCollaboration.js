@@ -135,7 +135,7 @@ export default function useCollaboration(
 
         if (!provider) {
           provider = new WebsocketProvider(
-            "ws://127.0.0.1:1234",
+            import.meta.env.VITE_WS_URL || "ws://127.0.0.1:1234",
             roomId,
             ydoc,
             {

@@ -14,12 +14,13 @@ def generate_ai_assistance(
     code: str = "",
     question: str = "",
     mode: str = "debug",
-) -> dict:
-
+    execution: dict | None = None,
+):
     engine = HybridEngine()
 
     return engine.analyze(
         code=code,
         question=question,
         mode=mode,
+        execution=execution,
     )
