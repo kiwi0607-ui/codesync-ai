@@ -1,3 +1,4 @@
+
 import { createClient } from "redis";
 import { randomUUID } from "node:crypto";
 
@@ -6,11 +7,19 @@ export const INSTANCE_ID = randomUUID();
 const CHANNEL_PREFIX = "codesync:yjs:";
 
 const publisher = createClient({
-  url: process.env.REDIS_URL ||
+  url:
+    process.env.REDIS_URL ||
     "redis://127.0.0.1:6379",
 
   socket: {
     connectTimeout: 5000,
+
+    reconnectStrategy: (retries) => {
+      return Math.min(
+        250 * 2 ** Math.min(retries, 5),
+        5000
+      );
+    },
   },
 
   disableOfflineQueue: true,
@@ -18,21 +27,34 @@ const publisher = createClient({
 
 const subscriber = publisher.duplicate();
 
-publisher.on("error", (error) => {
+publisher.on("error", error => {
   console.error("[REDIS PUBLISHER]", error.message);
 });
 
-subscriber.on("error", (error) => {
+subscriber.on("error", error => {
   console.error("[REDIS SUBSCRIBER]", error.message);
+});
+
+publisher.on("reconnecting", () => {
+  console.log("[REDIS PUBLISHER] Reconnecting...");
+});
+
+subscriber.on("reconnecting", () => {
+  console.log("[REDIS SUBSCRIBER] Reconnecting...");
+});
+
+publisher.on("ready", () => {
+  console.log("[REDIS PUBLISHER] Ready");
+});
+
+subscriber.on("ready", () => {
+  console.log("[REDIS SUBSCRIBER] Ready");
 });
 
 let initialized = false;
 
 export async function initializeRedisBridge(onUpdate) {
-
-  if (initialized) {
-    return;
-  }
+  if (initialized) return;
 
   await publisher.connect();
 
@@ -41,8 +63,8 @@ export async function initializeRedisBridge(onUpdate) {
 
     await subscriber.pSubscribe(
       `${CHANNEL_PREFIX}*`,
-      (message, channel) => {
 
+      (message, channel) => {
         try {
           const event = JSON.parse(message);
 
@@ -92,10 +114,14 @@ export async function initializeRedisBridge(onUpdate) {
   }
 }
 
-export async function publishYjsUpdate(roomId, update) {
-
+export async function publishYjsUpdate(
+  roomId,
+  update
+) {
   if (!initialized || !publisher.isReady) {
-    throw new Error("Redis bridge is unavailable.");
+    throw new Error(
+      "Redis bridge is unavailable."
+    );
   }
 
   const event = {
@@ -113,19 +139,20 @@ export async function publishYjsUpdate(roomId, update) {
 }
 
 export function getRedisBridgeStatus() {
-
   return {
     connected:
       initialized &&
       publisher.isReady &&
       subscriber.isReady,
 
+    publisherReady: publisher.isReady,
+    subscriberReady: subscriber.isReady,
+
     instanceId: INSTANCE_ID,
   };
 }
 
 export async function closeRedisBridge() {
-
   initialized = false;
 
   if (subscriber.isOpen) {

@@ -52,3 +52,6 @@ dist/
 
 # Test cache
 .pytest_cache/
+
+# Local startup process tracking
+.codesync-processes.json

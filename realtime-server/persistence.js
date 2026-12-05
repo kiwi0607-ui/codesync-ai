@@ -21,18 +21,23 @@ import {
 
 const roomLoads = new Map();
 const roomSaveStates = new Map();
+const roomSaveControllers = new Map();
 
 const SAVE_DELAY = 2000;
 const MAX_SAVE_DELAY = 10000;
 const RETRY_DELAY = 5000;
 
+let stopping = false;
+
 setPersistence(null);
+
+const sleep = ms =>
+  new Promise(resolve => setTimeout(resolve, ms));
 
 
 // Update room save status
 
 function updateSaveStatus(roomId, status, extra = {}) {
-
   const previous = roomSaveStates.get(roomId) || {};
 
   roomSaveStates.set(roomId, {
@@ -47,7 +52,6 @@ function updateSaveStatus(roomId, status, extra = {}) {
 // Get room save status
 
 export function getRoomSaveStatus(roomId) {
-
   return roomSaveStates.get(roomId) || {
     status: "waiting",
     lastSavedAt: null,
@@ -58,7 +62,6 @@ export function getRoomSaveStatus(roomId) {
 // Communicate with PostgreSQL through FastAPI
 
 async function snapshotRequest(roomId, options = {}) {
-
   const backendUrl =
     process.env.BACKEND_URL ||
     "http://127.0.0.1:8000";
@@ -84,7 +87,6 @@ async function snapshotRequest(roomId, options = {}) {
   );
 
   if (!response.ok) {
-
     const error = new Error(
       `Snapshot API failed: ${response.status}`
     );
@@ -101,14 +103,15 @@ async function snapshotRequest(roomId, options = {}) {
 // Enable automatic PostgreSQL snapshot saving
 
 function enableAutoSave(roomId, doc) {
-
   let timer = null;
   let maxTimer = null;
   let saving = false;
   let dirty = false;
+  let stopped = false;
+  let flushing = false;
+  let retryAt = 0;
 
   function clearTimers() {
-
     clearTimeout(timer);
     clearTimeout(maxTimer);
 
@@ -117,32 +120,25 @@ function enableAutoSave(roomId, doc) {
   }
 
   function scheduleSave(delay = SAVE_DELAY) {
+    if (stopped || flushing) return;
 
     clearTimeout(timer);
 
     timer = setTimeout(() => {
-
       timer = null;
-
-      save();
-
+      void save();
     }, delay);
 
     if (!maxTimer) {
-
       maxTimer = setTimeout(() => {
-
         maxTimer = null;
-
-        save();
-
+        void save();
       }, MAX_SAVE_DELAY);
     }
   }
 
   async function save() {
-
-    if (saving || !dirty) return;
+    if (saving || !dirty || stopped) return;
 
     clearTimers();
 
@@ -152,12 +148,13 @@ function enableAutoSave(roomId, doc) {
     updateSaveStatus(roomId, "saving");
 
     try {
-
       const snapshot = await saveCoordinatedSnapshot(
         roomId,
         doc,
         snapshotRequest
       );
+
+      retryAt = 0;
 
       updateSaveStatus(
         roomId,
@@ -171,8 +168,8 @@ function enableAutoSave(roomId, doc) {
       console.log(`[SAVED] Room ${roomId}`);
 
     } catch (error) {
-
       dirty = true;
+      retryAt = Date.now() + RETRY_DELAY;
 
       updateSaveStatus(roomId, "error");
 
@@ -186,16 +183,21 @@ function enableAutoSave(roomId, doc) {
       scheduleSave(RETRY_DELAY);
 
     } finally {
-
       saving = false;
 
-      if (dirty && !timer) {
-        scheduleSave();
+      if (dirty && !timer && !stopped && !flushing) {
+        scheduleSave(
+          Math.max(
+            SAVE_DELAY,
+            retryAt - Date.now()
+          )
+        );
       }
     }
   }
 
   function markDirty() {
+    if (stopped) return;
 
     dirty = true;
 
@@ -206,6 +208,59 @@ function enableAutoSave(roomId, doc) {
 
   doc.on("update", markDirty);
 
+
+  // Register snapshot shutdown controller
+
+  roomSaveControllers.set(roomId, {
+    async flush(timeoutMs = 15000) {
+      const deadline = Date.now() + timeoutMs;
+
+      flushing = true;
+
+      clearTimers();
+
+      try {
+        while (Date.now() < deadline) {
+          if (!saving && !dirty) {
+            return true;
+          }
+
+          if (
+            !saving &&
+            dirty &&
+            Date.now() >= retryAt
+          ) {
+            void save();
+          }
+
+          await sleep(250);
+        }
+
+        return !saving && !dirty;
+
+      } finally {
+        flushing = false;
+
+        if (dirty && !stopped) {
+          scheduleSave(
+            Math.max(
+              SAVE_DELAY,
+              retryAt - Date.now()
+            )
+          );
+        }
+      }
+    },
+
+    stop() {
+      stopped = true;
+
+      clearTimers();
+
+      doc.off("update", markDirty);
+    },
+  });
+
   return markDirty;
 }
 
@@ -213,7 +268,6 @@ function enableAutoSave(roomId, doc) {
 // Restore PostgreSQL snapshot and Redis updates
 
 async function loadRoom(roomId) {
-
   updateSaveStatus(roomId, "waiting");
 
   const snapshot = await snapshotRequest(roomId);
@@ -228,10 +282,9 @@ async function loadRoom(roomId) {
 
   try {
 
-    // Restore the latest PostgreSQL snapshot.
+    // Restore the latest PostgreSQL snapshot
 
     if (snapshot?.yjs_state) {
-
       const binaryState = Buffer.from(
         snapshot.yjs_state,
         "base64"
@@ -248,14 +301,11 @@ async function loadRoom(roomId) {
 
     } else if (snapshot?.code_content) {
 
-      // Prevent duplicate text restoration across servers.
-
       throw new Error(
         "Legacy snapshot requires migration before distributed recovery."
       );
 
     } else {
-
       updateSaveStatus(roomId, "idle", {
         lastSavedAt: null,
       });
@@ -264,17 +314,17 @@ async function loadRoom(roomId) {
     }
 
 
-    // Track changes received during recovery.
+    // Track changes received during recovery
 
     doc.on("update", trackRecoveryUpdate);
 
 
-    // Register before recovery to receive live Redis updates.
+    // Register before recovery to receive live updates
 
     registerRoom(roomId, doc);
 
 
-    // Recover historical Redis Stream updates.
+    // Recover historical Redis Stream updates
 
     console.log(`[RECOVERY STARTED] ${roomId}`);
 
@@ -294,12 +344,12 @@ async function loadRoom(roomId) {
     );
 
 
-    // Stop temporary recovery tracking.
+    // Stop temporary recovery tracking
 
     doc.off("update", trackRecoveryUpdate);
 
 
-    // Enable automatic PostgreSQL persistence.
+    // Enable automatic PostgreSQL persistence
 
     const markDirty = enableAutoSave(
       roomId,
@@ -307,10 +357,9 @@ async function loadRoom(roomId) {
     );
 
 
-    // Save if recovery introduced new document changes.
+    // Save if recovery introduced new changes
 
     if (recoveryChanged) {
-
       markDirty();
 
       console.log(
@@ -324,9 +373,17 @@ async function loadRoom(roomId) {
 
   } catch (error) {
 
-    // Clean up failed room initialization.
+    // Clean up failed room initialization
 
     doc.off("update", trackRecoveryUpdate);
+
+    const controller =
+      roomSaveControllers.get(roomId);
+
+    if (controller) {
+      controller.stop();
+      roomSaveControllers.delete(roomId);
+    }
 
     unregisterRoom(roomId);
 
@@ -349,11 +406,14 @@ async function loadRoom(roomId) {
 // Prevent duplicate concurrent room initialization
 
 export async function prepareRoom(roomId) {
+  if (stopping) {
+    throw new Error(
+      "Server is shutting down."
+    );
+  }
 
   if (!roomLoads.has(roomId)) {
-
     const loading = loadRoom(roomId).catch(error => {
-
       roomLoads.delete(roomId);
 
       updateSaveStatus(roomId, "error");
@@ -365,4 +425,87 @@ export async function prepareRoom(roomId) {
   }
 
   return roomLoads.get(roomId);
+}
+
+
+// Wait for pending room initialization
+
+export async function finishRoomLoads(
+  timeoutMs = 10000
+) {
+  stopping = true;
+
+  console.log("[ROOM LOAD FLUSH] Started");
+
+  let timeout;
+
+  try {
+    return await Promise.race([
+      Promise.allSettled(
+        [...roomLoads.values()]
+      ).then(results =>
+        results.every(
+          result => result.status === "fulfilled"
+        )
+      ),
+
+      new Promise(resolve => {
+        timeout = setTimeout(
+          () => resolve(false),
+          timeoutMs
+        );
+      }),
+    ]);
+
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+
+// Flush all pending PostgreSQL snapshots
+
+export async function flushAllSnapshots(
+  timeoutMs = 15000
+) {
+  console.log("[SNAPSHOT FLUSH] Started");
+
+  const results = await Promise.allSettled(
+    [...roomSaveControllers.entries()].map(
+      async ([roomId, controller]) => {
+        const saved = await controller.flush(
+          timeoutMs
+        );
+
+        console.log(
+          `[SNAPSHOT FLUSH] ${roomId}: ${
+            saved ? "SUCCESS" : "TIMEOUT"
+          }`
+        );
+
+        return saved;
+      }
+    )
+  );
+
+  return results.every(
+    result =>
+      result.status === "fulfilled" &&
+      result.value === true
+  );
+}
+
+
+// Stop all automatic snapshot timers
+
+export function stopAllSnapshotTimers() {
+  for (
+    const controller of roomSaveControllers.values()
+  ) {
+    controller.stop();
+  }
+
+  roomSaveControllers.clear();
+
+  console.log("[SNAPSHOT TIMERS] Stopped");
 }

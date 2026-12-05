@@ -1,14 +1,22 @@
+
 import { createClient } from "redis";
 
 const STREAM_PREFIX = "codesync:yjs:stream:";
 
 const client = createClient({
-  url: process.env.REDIS_URL ||
+  url:
+    process.env.REDIS_URL ||
     "redis://127.0.0.1:6379",
 
   socket: {
     connectTimeout: 5000,
-    reconnectStrategy: false,
+
+    reconnectStrategy: (retries) => {
+      return Math.min(
+        250 * 2 ** Math.min(retries, 5),
+        5000
+      );
+    },
   },
 
   disableOfflineQueue: true,
@@ -18,8 +26,15 @@ client.on("error", (error) => {
   console.error("[REDIS STREAM]", error.message);
 });
 
-function streamKey(roomId) {
+client.on("reconnecting", () => {
+  console.log("[REDIS STREAM] Reconnecting...");
+});
 
+client.on("ready", () => {
+  console.log("[REDIS STREAM] Ready");
+});
+
+function streamKey(roomId) {
   if (
     typeof roomId !== "string" ||
     !/^[a-zA-Z0-9_-]{1,128}$/.test(roomId)
@@ -31,7 +46,6 @@ function streamKey(roomId) {
 }
 
 export async function initializeRedisStream() {
-
   if (!client.isOpen) {
     await client.connect();
   }
@@ -43,12 +57,18 @@ export async function initializeRedisStream() {
   console.log("[REDIS STREAM] Connected");
 }
 
+export function getRedisStreamStatus() {
+  return {
+    connected: client.isReady,
+    open: client.isOpen,
+  };
+}
+
 export async function storeYjsUpdate(
   roomId,
   update,
   instanceId
 ) {
-
   if (!client.isReady) {
     throw new Error("Redis stream unavailable.");
   }
@@ -61,7 +81,7 @@ export async function storeYjsUpdate(
     throw new Error("Empty Yjs update.");
   }
 
-  const eventId = await client.xAdd(
+  return client.xAdd(
     streamKey(roomId),
     "*",
     {
@@ -70,8 +90,6 @@ export async function storeYjsUpdate(
       timestamp: String(Date.now()),
     }
   );
-
-  return eventId;
 }
 
 export async function readYjsUpdates(
@@ -79,7 +97,6 @@ export async function readYjsUpdates(
   afterId = "0-0",
   count = 100
 ) {
-
   if (!client.isReady) {
     throw new Error("Redis stream unavailable.");
   }
@@ -116,25 +133,20 @@ export async function readYjsUpdates(
 }
 
 export async function getStreamLength(roomId) {
-
-  return client.xLen(
-    streamKey(roomId)
-  );
+  return client.xLen(streamKey(roomId));
 }
 
 export async function deleteTestStream(roomId) {
-
   if (!roomId.startsWith("test-")) {
-    throw new Error("Only test streams can be deleted.");
+    throw new Error(
+      "Only test streams can be deleted."
+    );
   }
 
-  return client.del(
-    streamKey(roomId)
-  );
+  return client.del(streamKey(roomId));
 }
 
 export async function closeRedisStream() {
-
   if (client.isOpen) {
     client.destroy();
   }
